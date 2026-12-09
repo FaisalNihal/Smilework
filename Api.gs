@@ -77,7 +77,7 @@ function bootstrap_(user, settings) {
   const role = countRole_(user.role);
 
   const cols = ['region', 'territory', 'dbCode', 'dbName', 'code', 'name', 'slab', 'routeCode', 'route', 'visitDay',
-    'merch', 'status', 'unit'];
+    'merch', 'status', 'unit', 'zone'];
   const monthStart = dateFromKey_(month + '-01');
   const rows = readImages_(monthStart);
   const rejected = rejectedIds_();

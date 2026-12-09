@@ -205,6 +205,8 @@
     photos: null, photosMonth: monthKey(new Date()), photosLoading: false,
     progressFilter: 'all',
     progressRoute: '',
+    progressZone: '',
+    progressTerritory: '',
     conv: { pick: null, capture: null, result: null, filter: 'todo', route: '', q: '' },
     admin: null, review: null, adminLoading: false, thumbs: {},
     local: [], sending: false, inFlight: new Set(),
@@ -992,28 +994,45 @@
   /* ---------- monthly progress (merchandiser) ---------- */
   /* ---------- progress (অগ্রগতি): every assigned outlet, filter by route ---------- */
   const routeOf = o => o.route || 'রুট নেই';
-  const routesIn = list => Array.from(new Set(list.map(routeOf))).sort((a, b) => a.localeCompare(b));
+  const zoneOf = o => o.zone || 'জোন নেই';
+  const territoryOf = o => o.territory || 'টেরিটরি নেই';
+  const distinct = (list, fn) => Array.from(new Set(list.map(fn))).sort((a, b) => a.localeCompare(b));
+  const routesIn = list => distinct(list, routeOf);
+  /** Outlets inside the chosen Zone and Territory (route is applied later). */
+  function progScope(all) {
+    return all.filter(o => (!state.progressZone || zoneOf(o) === state.progressZone) &&
+      (!state.progressTerritory || territoryOf(o) === state.progressTerritory));
+  }
   function progressView() {
     const all = uniqueOutlets(pjpList()), routes = routesIn(all);
+    const inZone = all.filter(o => !state.progressZone || zoneOf(o) === state.progressZone);
+    const scoped = progScope(all);
+    const opts = (vals, cur, label) => '<option value="">' + label + '</option>' +
+      vals.map(v => '<option' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
     return '<div class="datehead"><h1>' + esc(monthName(state.boot ? state.boot.month : monthKey(new Date()))) + '</h1>' +
       '<span class="muted small num">' + bn(all.length) + 'টি আউটলেট · ' + bn(routes.length) + 'টি রুট</span></div>' +
+      '<div class="filters">' +
+        '<select class="input" id="progZone" data-change="progZone" aria-label="জোন">' + opts(distinct(all, zoneOf), state.progressZone, 'সব জোন') + '</select>' +
+        '<select class="input" id="progTerritory" data-change="progTerritory" aria-label="টেরিটরি">' + opts(distinct(inZone, territoryOf), state.progressTerritory, 'সব টেরিটরি') + '</select>' +
+      '</div>' +
       '<div class="routepick">' +
         '<input class="input" id="progRoute" type="search" list="progRouteList" autocomplete="off" enterkeyhint="search"' +
         ' placeholder="রুট লিখুন বা তালিকা থেকে বাছুন" aria-label="রুট" value="' + esc(state.progressRoute) + '">' +
-        '<datalist id="progRouteList">' + routes.map(r => '<option value="' + esc(r) + '"></option>').join('') + '</datalist>' +
+        '<datalist id="progRouteList">' + routesIn(scoped).map(r => '<option value="' + esc(r) + '"></option>').join('') + '</datalist>' +
       '</div>' +
       '<div id="progBody">' + progressBody() + '</div>';
   }
   /** Numbers + list for the chosen route (part of the route name is enough), or for all routes. */
   function progressBody() {
-    const all = uniqueOutlets(pjpList()), max = maxPerMonth();
+    const all = progScope(uniqueOutlets(pjpList())), max = maxPerMonth();
     const typed = String(state.progressRoute || '').trim(), q = typed.toLowerCase();
     // A route picked from the list (exact name) shows only that route; part of a name shows every route containing it.
     const exact = all.some(o => routeOf(o) === typed);
     const list = !q ? all : all.filter(o => exact ? routeOf(o) === typed : routeOf(o).toLowerCase().indexOf(q) >= 0);
-    if (q && !list.length) {
-      return '<div class="empty"><p>"' + esc(state.progressRoute.trim()) + '" নামে কোনো রুট নেই।</p>' +
-        '<button type="button" class="btn line small" data-act="progRouteClear">সব রুট দেখুন</button></div>';
+    const filtered = q || state.progressZone || state.progressTerritory;
+    if (!list.length) {
+      return '<div class="empty"><p>' + (q ? '"' + esc(typed) + '" নামে কোনো রুট নেই' + (state.progressZone || state.progressTerritory ? ' (এই জোন/টেরিটরিতে)' : '') + '।' : 'এই ফিল্টারে কোনো আউটলেট নেই।') + '</p>' +
+        '<button type="button" class="btn line small" data-act="progRouteClear">সব আউটলেট দেখুন</button></div>';
     }
     const cnt = o => Math.min(monthCount(o.code), max);
     const n2 = list.filter(o => cnt(o) >= max).length;
@@ -1031,8 +1050,10 @@
     });
     const seg = (k, label) => '<button type="button" data-act="pfilter" data-k="' + k + '" aria-pressed="' + (f === k) + '">' + label + '</button>';
     const hit = routesIn(list);
-    return (q ? '<div class="routehead"><b>' + (hit.length === 1 ? esc(hit[0]) : bn(hit.length) + 'টি রুট মিলেছে') + '</b>' +
-        '<button type="button" class="btn line small" data-act="progRouteClear">সব রুট</button></div>' : '') +
+    const title = q ? (hit.length === 1 ? esc(hit[0]) : bn(hit.length) + 'টি রুট মিলেছে')
+      : esc(state.progressTerritory || state.progressZone);
+    return (filtered ? '<div class="routehead"><b>' + title + '</b>' +
+        '<button type="button" class="btn line small" data-act="progRouteClear">সব দেখুন</button></div>' : '') +
       '<div class="daystrip"><div><b>' + bn(list.length) + '</b><span>আউটলেট</span></div>' +
       '<div><b>' + bn(taken) + '</b><span>ছবি তোলা</span></div>' +
       '<div><b>' + bn(target - taken) + '</b><span>ছবি বাকি</span></div></div>' +
@@ -1233,7 +1254,7 @@
     },
     photo(el) { photoSheet(el.dataset.id); },
     pfilter(el) { state.progressFilter = el.dataset.k; render(); },
-    progRouteClear() { state.progressRoute = ''; render(); },
+    progRouteClear() { state.progressRoute = ''; state.progressZone = ''; state.progressTerritory = ''; render(); },
     async checkin(el) {
       el.disabled = true; el.textContent = 'লোকেশন নেওয়া হচ্ছে…';
       const pos = await getPosition();
@@ -1321,6 +1342,14 @@
   };
 
   const changes = {
+    progZone(el) {
+      state.progressZone = el.value;
+      // keep the territory only if it is inside the new zone
+      if (state.progressTerritory && !uniqueOutlets(pjpList()).some(o => zoneOf(o) === state.progressZone && territoryOf(o) === state.progressTerritory)) state.progressTerritory = '';
+      if (!el.value) state.progressTerritory = '';
+      render();
+    },
+    progTerritory(el) { state.progressTerritory = el.value; render(); },
     convRoute(el) { state.conv.route = el.value; render(); },
     async convFile(el) {
       const file = el.files && el.files[0];

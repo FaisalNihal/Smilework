@@ -103,7 +103,7 @@
     const mk = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
     const month = mk(today);
     const users = { 'Rahim Uddin': 'Merchandiser', 'Karim Hossain': 'Merchandiser', 'Admin': 'Admin' };
-    const cols = ['region', 'territory', 'dbCode', 'dbName', 'code', 'name', 'slab', 'routeCode', 'route', 'visitDay', 'merch', 'status', 'unit'];
+    const cols = ['region', 'territory', 'dbCode', 'dbName', 'code', 'name', 'slab', 'routeCode', 'route', 'visitDay', 'merch', 'status', 'unit', 'zone'];
     const pjp = [];
     const routes = [
       ['Mirpur-10', 'R101', day(0), 'Rahim Uddin'], ['Pallabi', 'R102', day(1), 'Rahim Uddin'], ['Kazipara', 'R103', day(2), 'Rahim Uddin'],
@@ -117,7 +117,8 @@
       for (let i = 0; i < count; i++) {
         const k = n++;
         r[2].forEach(visitDay => pjp.push({
-          region: smt ? 'Dhaka South' : 'Dhaka North', territory: smt ? 'Gulshan' : ri < 3 ? 'Mirpur' : 'Uttara',
+          region: smt ? 'Dhaka South' : 'Dhaka North', zone: smt ? 'Dhaka South' : ri < 3 ? 'Mirpur Zone' : 'Uttara Zone',
+          territory: smt ? 'Gulshan' : ri === 2 ? 'Pallabi' : ri < 3 ? 'Mirpur' : 'Uttara',
           dbCode: smt ? 'DB2001' : ri < 3 ? 'DB1021' : 'DB1034',
           dbName: smt ? 'Gulshan Distribution' : ri < 3 ? 'Mirpur Traders' : 'Uttara Distribution',
           code: (smt ? 'SMT' : 'BDC') + (10230 + k),

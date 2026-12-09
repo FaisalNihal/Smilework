@@ -206,7 +206,7 @@ function adminStats_() {
   if (teamCodes.length) {
     const n = c => teamCounts[c] || 0;
     progress.push({
-      merch: 'TM/SR (' + (norm_(s.tm_outlet_units) || 'all') + ')', outlets: teamCodes.length, team: true,
+      merch: 'TM/SR (no merchandiser)', outlets: teamCodes.length, team: true,
       done: teamCodes.filter(c => n(c) >= 2).length, one: teamCodes.filter(c => n(c) === 1).length,
       none: teamCodes.filter(c => n(c) === 0).length, today: todays.filter(r => r.role === 'SR').length
     });

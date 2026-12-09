@@ -84,7 +84,7 @@
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>'
   };
   const MARK = '<svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#fff"/><path d="M9.5 19.5c2.6 5.6 6.2 8.4 10.5 8.4s7.9-2.8 10.5-8.4" fill="none" stroke="#E2231A" stroke-width="3.6" stroke-linecap="round"/><circle cx="14.5" cy="14" r="2.3" fill="#E2231A"/><circle cx="25.5" cy="14" r="2.3" fill="#E2231A"/></svg>';
-  const ROLE_BN = { Merchandiser: 'মার্চেন্ডাইজার', SR: 'TM / SR (SMT আউটলেট)', Admin: 'অ্যাডমিন' };
+  const ROLE_BN = { Merchandiser: 'মার্চেন্ডাইজার', SR: 'TM / SR', Admin: 'অ্যাডমিন' };
 
   /* ======================= phone storage for the upload queue ======================= */
   const DB = (function () {
@@ -204,6 +204,7 @@
     dayDate: '',
     photos: null, photosMonth: monthKey(new Date()), photosLoading: false,
     progressFilter: 'all',
+    progressRoute: '',
     conv: { pick: null, capture: null, result: null, filter: 'todo', route: '', q: '' },
     admin: null, review: null, adminLoading: false, thumbs: {},
     local: [], sending: false, inFlight: new Set(),
@@ -635,8 +636,10 @@
     return s + '<small>' + bn(Math.min(n, max)) + '/' + bn(max) + '</small></span>';
   }
 
-  function outletRows(list, groupByRoute, extraTag) {
-    const limit = 80;
+  /** opts.all: show every outlet (no 80 limit). opts.groupStat(route): text on the right of each route heading. */
+  function outletRows(list, groupByRoute, extraTag, opts) {
+    opts = opts || {};
+    const limit = opts.all ? Infinity : 80;
     let shown = list;
     let more = 0;
     if (shown.length > limit) { more = shown.length - limit; shown = shown.slice(0, limit); }
@@ -654,7 +657,7 @@
       const groups = {};
       shown.forEach(o => { (groups[o.route || 'রুট নেই'] = groups[o.route || 'রুট নেই'] || []).push(o); });
       Object.keys(groups).sort().forEach(r => {
-        h += '<div class="group-title"><span>' + esc(r) + '</span><span class="num">' + bn(groups[r].length) + '</span></div>' +
+        h += '<div class="group-title"><span>' + esc(r) + '</span><span class="num">' + (opts.groupStat ? opts.groupStat(r) : bn(groups[r].length)) + '</span></div>' +
           '<div class="list">' + groups[r].map(row).join('') + '</div>';
       });
     } else {
@@ -987,25 +990,59 @@
   }
 
   /* ---------- monthly progress (merchandiser) ---------- */
+  /* ---------- progress (অগ্রগতি): every assigned outlet, filter by route ---------- */
+  const routeOf = o => o.route || 'রুট নেই';
+  const routesIn = list => Array.from(new Set(list.map(routeOf))).sort((a, b) => a.localeCompare(b));
   function progressView() {
-    const list = uniqueOutlets(pjpList()), max = maxPerMonth();
-    const n2 = list.filter(o => monthCount(o.code) >= max).length;
-    const n1 = list.filter(o => { const n = monthCount(o.code); return n > 0 && n < max; }).length;
+    const all = uniqueOutlets(pjpList()), routes = routesIn(all);
+    return '<div class="datehead"><h1>' + esc(monthName(state.boot ? state.boot.month : monthKey(new Date()))) + '</h1>' +
+      '<span class="muted small num">' + bn(all.length) + 'টি আউটলেট · ' + bn(routes.length) + 'টি রুট</span></div>' +
+      '<div class="routepick">' +
+        '<input class="input" id="progRoute" type="search" list="progRouteList" autocomplete="off" enterkeyhint="search"' +
+        ' placeholder="রুট লিখুন বা তালিকা থেকে বাছুন" aria-label="রুট" value="' + esc(state.progressRoute) + '">' +
+        '<datalist id="progRouteList">' + routes.map(r => '<option value="' + esc(r) + '"></option>').join('') + '</datalist>' +
+      '</div>' +
+      '<div id="progBody">' + progressBody() + '</div>';
+  }
+  /** Numbers + list for the chosen route (part of the route name is enough), or for all routes. */
+  function progressBody() {
+    const all = uniqueOutlets(pjpList()), max = maxPerMonth();
+    const typed = String(state.progressRoute || '').trim(), q = typed.toLowerCase();
+    // A route picked from the list (exact name) shows only that route; part of a name shows every route containing it.
+    const exact = all.some(o => routeOf(o) === typed);
+    const list = !q ? all : all.filter(o => exact ? routeOf(o) === typed : routeOf(o).toLowerCase().indexOf(q) >= 0);
+    if (q && !list.length) {
+      return '<div class="empty"><p>"' + esc(state.progressRoute.trim()) + '" নামে কোনো রুট নেই।</p>' +
+        '<button type="button" class="btn line small" data-act="progRouteClear">সব রুট দেখুন</button></div>';
+    }
+    const cnt = o => Math.min(monthCount(o.code), max);
+    const n2 = list.filter(o => cnt(o) >= max).length;
+    const n1 = list.filter(o => cnt(o) > 0 && cnt(o) < max).length;
     const n0 = list.length - n2 - n1;
+    const taken = list.reduce((a, o) => a + cnt(o), 0), target = list.length * max;
     const pct = v => list.length ? (v / list.length * 100).toFixed(1) + '%' : '0';
+    // Each route's own score for its heading: outlets with all photos / outlets on the route.
+    const perRoute = {};
+    list.forEach(o => { const r = perRoute[routeOf(o)] = perRoute[routeOf(o)] || { done: 0, total: 0 }; r.total++; if (cnt(o) >= max) r.done++; });
     const f = state.progressFilter;
     const shown = list.filter(o => {
-      const n = monthCount(o.code);
+      const n = cnt(o);
       return f === 'all' || (f === 'none' && n === 0) || (f === 'one' && n > 0 && n < max) || (f === 'done' && n >= max);
     });
     const seg = (k, label) => '<button type="button" data-act="pfilter" data-k="' + k + '" aria-pressed="' + (f === k) + '">' + label + '</button>';
-    return '<div class="datehead"><h1>' + esc(monthName(state.boot ? state.boot.month : monthKey(new Date()))) + '</h1>' +
-      '<span class="muted small num">' + bn(list.length) + 'টি আউটলেট</span></div>' +
+    const hit = routesIn(list);
+    return (q ? '<div class="routehead"><b>' + (hit.length === 1 ? esc(hit[0]) : bn(hit.length) + 'টি রুট মিলেছে') + '</b>' +
+        '<button type="button" class="btn line small" data-act="progRouteClear">সব রুট</button></div>' : '') +
+      '<div class="daystrip"><div><b>' + bn(list.length) + '</b><span>আউটলেট</span></div>' +
+      '<div><b>' + bn(taken) + '</b><span>ছবি তোলা</span></div>' +
+      '<div><b>' + bn(target - taken) + '</b><span>ছবি বাকি</span></div></div>' +
       '<div class="bar" role="img" aria-label="সম্পূর্ণ ' + n2 + ', একটি ছবি ' + n1 + ', বাকি ' + n0 + '"><i class="b2" style="width:' + pct(n2) + '"></i><i class="b1" style="width:' + pct(n1) + '"></i></div>' +
       '<div class="legend"><span><i style="background:var(--ok)"></i>সম্পূর্ণ ' + bn(n2) + '</span><span><i style="background:var(--warn)"></i>১টি ছবি ' + bn(n1) +
       '</span><span><i style="background:var(--line)"></i>কোনো ছবি নেই ' + bn(n0) + '</span></div>' +
       '<div class="seg" role="group" aria-label="ফিল্টার">' + seg('all', 'সব') + seg('none', 'বাকি') + seg('one', '১টি') + seg('done', 'সম্পূর্ণ') + '</div>' +
-      (shown.length ? outletRows(shown, true) : '<div class="empty"><p>এই ফিল্টারে কোনো আউটলেট নেই।</p></div>');
+      (shown.length
+        ? outletRows(shown, true, null, { all: true, groupStat: r => bn(perRoute[r].done) + '/' + bn(perRoute[r].total) + ' সম্পূর্ণ' })
+        : '<div class="empty"><p>এই ফিল্টারে কোনো আউটলেট নেই।</p></div>');
   }
 
   /* ---------- admin ---------- */
@@ -1196,6 +1233,7 @@
     },
     photo(el) { photoSheet(el.dataset.id); },
     pfilter(el) { state.progressFilter = el.dataset.k; render(); },
+    progRouteClear() { state.progressRoute = ''; render(); },
     async checkin(el) {
       el.disabled = true; el.textContent = 'লোকেশন নেওয়া হচ্ছে…';
       const pos = await getPosition();
@@ -1385,6 +1423,12 @@
       state.f.q = e.target.value;
       const box = document.getElementById('pickList');
       if (box) box.innerHTML = pickList();
+    }
+    if (e.target.id === 'progRoute') {
+      // Typing a route: refresh only the list below, so the keyboard stays open.
+      state.progressRoute = e.target.value;
+      clearTimeout(state.progTimer);
+      state.progTimer = setTimeout(() => { const box = document.getElementById('progBody'); if (box) box.innerHTML = progressBody(); }, 150);
     }
     if (e.target.id === 'convSearch') {
       state.conv.q = e.target.value;

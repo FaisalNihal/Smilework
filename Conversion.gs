@@ -1,6 +1,6 @@
 /**
  * Regular → Display conversion (a separate KPI).
- * A merchandiser (or TM/SR for SMT outlets) picks a Regular outlet, takes a photo of the new display,
+ * A merchandiser (or TM/SR for outlets with no merchandiser) picks a Regular outlet, takes a photo of the new display,
  * and the request lands in the Conversions tab as Pending. An admin approves or rejects it from the app.
  * PJP is not changed automatically: approved rows tell you which outlets to mark Display in PJP.
  */

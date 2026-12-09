@@ -205,7 +205,7 @@
       const name = String(req.token || '').replace(/^demo\./, '');
       const role = users[name];
       if (!role) return wait({ ok: false, error: 'AUTH', message: 'আবার লগইন করুন' });
-      const mine = role === 'Merchandiser' ? pjp.filter(o => o.merch === name) : role === 'SR' ? pjp.filter(o => o.unit === 'SMT' || !o.merch) : pjp;
+      const mine = role === 'Merchandiser' ? pjp.filter(o => o.merch === name) : role === 'SR' ? pjp.filter(o => !o.merch) : pjp;
       const todayKey = new Date().toDateString();
 
       if (a === 'bootstrap') {
@@ -309,7 +309,7 @@
       if (a === 'newOutlet') return wait({ ok: true, message: 'নতুন আউটলেট সেভ হয়েছে' }, 700);
       if (a === 'adminStats') {
         const byMerch = {};
-        pjp.forEach(o => { const k = o.merch || 'TM/SR (SMT)'; (byMerch[k] = byMerch[k] || []); if (byMerch[k].indexOf(o.code) < 0) byMerch[k].push(o.code); });
+        pjp.forEach(o => { const k = o.merch || 'TM/SR (no merchandiser)'; (byMerch[k] = byMerch[k] || []); if (byMerch[k].indexOf(o.code) < 0) byMerch[k].push(o.code); });
         const todays = photos.filter(p => new Date(p.uploadedAt || p.ts).toDateString() === todayKey);
         return wait({
           ok: true,
@@ -325,8 +325,8 @@
           progress: Object.keys(byMerch).map(m => ({
             merch: m, outlets: byMerch[m].length, done: byMerch[m].filter(c => counts[c] >= 2).length,
             one: byMerch[m].filter(c => counts[c] === 1).length, none: byMerch[m].filter(c => !counts[c]).length,
-            today: todays.filter(p => p.merch === m || (m === 'TM/SR (SMT)' && /^TM\/SR/.test(p.merch))).length,
-            conversions: Object.keys(conversions).filter(k => conversions[k].status !== 'Rejected' && (conversions[k].by === m || (m === 'TM/SR (SMT)' && /^TM\/SR/.test(conversions[k].by)))).length
+            today: todays.filter(p => p.merch === m || (m === 'TM/SR (no merchandiser)' && /^TM\/SR/.test(p.merch))).length,
+            conversions: Object.keys(conversions).filter(k => conversions[k].status !== 'Rejected' && (conversions[k].by === m || (m === 'TM/SR (no merchandiser)' && /^TM\/SR/.test(conversions[k].by)))).length
           }))
         });
       }

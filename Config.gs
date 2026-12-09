@@ -4,7 +4,7 @@
  * Secrets (Gemini key, token secret) live in Script Properties, never in code.
  */
 
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.1.3';
 const TZ = 'Asia/Dhaka';
 
 const TAB = {
@@ -136,7 +136,7 @@ const SETTINGS_DEFAULTS = [
   ['email_bcc', '', 'Daily email hidden recipients (comma separated)'],
   ['app_min_version', '2.1.0', 'Phones on an older app version are asked to refresh'],
   ['tm_password', '', 'Common password for the TM/SR login (8+ characters). Empty = TM/SR login is off'],
-  ['tm_outlet_units', 'SMT', 'TM/SR see outlets of these units (comma separated) plus outlets with no merchandiser. Empty = all outlets']
+  ['tm_outlet_units', '', 'Not used any more (since 2.1.3 TM/SR see every outlet with no merchandiser in the PJP). Safe to delete this row']
 ];
 
 /** Settings the phone app is allowed to see. */

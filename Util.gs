@@ -203,11 +203,9 @@ function pjpByCode_() {
 
 function isDisplayStatus_(status) { return /display/i.test(status || ''); }
 
-/** Outlets a TM/SR works on: the units in tm_outlet_units (e.g. SMT) and outlets with no merchandiser. */
-function inTeamScope_(outlet, settings) {
-  const units = norm_(settings.tm_outlet_units).split(',').map(u => u.trim().toUpperCase()).filter(Boolean);
-  if (!units.length) return true;
-  return !outlet.merch || units.indexOf(upper_(outlet.unit)) >= 0;
+/** Outlets a TM/SR works on: every outlet with no merchandiser in the PJP (any unit: SMT, DCC, ROB...). */
+function inTeamScope_(outlet) {
+  return !norm_(outlet.merch);
 }
 
 /** Which uploads count towards an outlet's monthly limit for this user: their own role's photos. */

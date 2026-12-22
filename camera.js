@@ -18,7 +18,6 @@
   const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + (CFG.MEDIAPIPE_VERSION || '1.2.3');
   const MAX_SIDE = Number(CFG.PHOTO_MAX_SIDE) || 1280, JPEG_Q = Number(CFG.PHOTO_QUALITY) || 0.75, THUMB_W = 360, READY_MS = 800, TICK_MS = 160, MODEL_TIMEOUT_MS = 25000;
 
-  /* ---------- display detector (MediaPipe), loaded once and reused ---------- */
   let detectorPromise = null;
   function loadDetector(modelUrl) {
     if (!modelUrl) return Promise.resolve(null);
@@ -37,9 +36,6 @@
     return detectorPromise;
   }
 
-  /* ---------- image helpers ---------- */
-
-  /** 64-bit difference hash ("fingerprint") as 16 hex characters. */
   function dHash(source) {
     const a = document.createElement('canvas');
     a.width = 144; a.height = 128;
@@ -65,10 +61,6 @@
     return hex;
   }
 
-  /**
-   * 256-bit perceptual fingerprint (DCT hash) as 64 hex characters. More detailed than dHash, so two
-   * different shops with similar displays are less likely to look "the same".
-   */
   const COS32 = (() => {
     const t = new Float32Array(32 * 32);
     for (let k = 0; k < 32; k++) for (let n = 0; n < 32; n++) t[k * 32 + n] = Math.cos(Math.PI / 32 * (n + 0.5) * k);
@@ -88,13 +80,13 @@
     const p = bc.getImageData(0, 0, 32, 32).data;
     const g = new Float32Array(1024);
     for (let i = 0; i < 1024; i++) g[i] = p[i * 4] * 0.299 + p[i * 4 + 1] * 0.587 + p[i * 4 + 2] * 0.114;
-    const rows = new Float32Array(32 * 16);                  // DCT along x, keep the 16 lowest frequencies
+    const rows = new Float32Array(32 * 16);
     for (let y = 0; y < 32; y++) for (let k = 0; k < 16; k++) {
       let sum = 0;
       for (let x = 0; x < 32; x++) sum += g[y * 32 + x] * COS32[k * 32 + x];
       rows[y * 16 + k] = sum;
     }
-    const coef = new Float32Array(256);                      // then along y
+    const coef = new Float32Array(256);
     for (let k = 0; k < 16; k++) for (let j = 0; j < 16; j++) {
       let sum = 0;
       for (let y = 0; y < 32; y++) sum += rows[y * 16 + j] * COS32[k * 32 + y];
@@ -111,11 +103,6 @@
     return hex;
   }
 
-  /**
-   * Finds the red Smile Corner frame by colour (no model file). Works on a 96-px-wide copy.
-   * Returns the biggest red area and how "frame-like" it is: the top, left and right edges of a real
-   * Smile Corner are solid red, while a cluster of red packs on a shelf has gaps between the packs.
-   */
   const frameCanvas = document.createElement('canvas');
   function detectFrame(source, sw, sh, minBand) {
     const W = 96, H = Math.max(32, Math.round(96 * sh / sw));
@@ -128,7 +115,6 @@
       const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(g, b);
       m[j] = r > 60 && r > 1.6 * g && r > 1.4 * b && r - mx > 35 ? 1 : 0;
     }
-    // close small gaps (the white letters on the frame): grow, then shrink
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const k = y * W + x;
       dil[k] = m[k] || (x > 0 && m[k - 1]) || (x < W - 1 && m[k + 1]) || (y > 0 && m[k - W]) || (y < H - 1 && m[k + W]) ? 1 : 0;
@@ -137,7 +123,6 @@
       const k = y * W + x;
       mask[k] = dil[k] && (x === 0 || dil[k - 1]) && (x === W - 1 || dil[k + 1]) && (y === 0 || dil[k - W]) && (y === H - 1 || dil[k + W]) ? 1 : 0;
     }
-    // the biggest connected red area
     const lab = new Int32Array(n), stack = new Int32Array(n);
     let best = null, label = 0;
     for (let s0 = 0; s0 < n; s0++) {
@@ -176,11 +161,6 @@
     };
   }
 
-  /**
-   * Brightness (0-255) and glare (share of pure-white pixels) from a small copy of the whole frame,
-   * and sharpness (variance of the Laplacian) from the CENTRE of the frame at a higher resolution,
-   * where shake and focus blur show clearly.
-   */
   const statCanvas = document.createElement('canvas'), sharpCanvas = document.createElement('canvas');
   function frameStats(source, sw, sh) {
     const W = 128, H = Math.max(48, Math.round(128 * sh / sw));
@@ -194,7 +174,6 @@
       sum += v;
       if (v > 248) white++;
     }
-    // centre half of the picture, drawn 240 px wide
     const cw = sw * 0.5, ch = sh * 0.5, SW = 240, SH = Math.max(80, Math.round(240 * ch / cw));
     sharpCanvas.width = SW; sharpCanvas.height = SH;
     const sc = sharpCanvas.getContext('2d', { willReadFrequently: true });
@@ -247,11 +226,6 @@
   const OVERRIDE_REASONS = ['দোকানে আলো খুব কম', 'ডিসপ্লে আংশিক ঢাকা / জিনিস রাখা', 'পিছনে যাওয়ার জায়গা নেই', 'ডিসপ্লে সরানো হয়েছে / নেই', 'GPS পাওয়া যাচ্ছে না', 'অন্য কারণ'];
   const num = (v, d) => { const n = Number(v); return isFinite(n) && n > 0 ? n : d; };
 
-  /**
-   * Opens the full-screen guided camera.
-   * opts: { outlet:{code,name}, outletType:'Display'|'Regular', merchName, settings, modelUrl, demoScene }
-   * Resolves with the photo, or null if the merchandiser closed the camera.
-   */
   function open(opts) {
     const s = opts.settings || {};
     const isDisplay = opts.outletType === 'Display';
@@ -261,10 +235,9 @@
     const maxGlare = num(s.guide_max_glare, 0.15), minBand = num(s.guide_frame_min_band, 0.6);
     const blockMode = s.quality_mode === 'block';
     const gpsWaitMs = num(s.gps_wait_seconds, 60) * 1000, overrideMs = num(s.override_after_seconds, 60) * 1000;
-    let demo = null;                         // set to the drawn scene only when no real camera is available
+    let demo = null;
     const demoScene = opts.demoScene || null;
 
-    // iOS asks for motion-sensor permission; this must happen inside the tap that opened the camera.
     try {
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
         DeviceOrientationEvent.requestPermission().catch(() => {});
@@ -295,6 +268,11 @@
           '<div class="override" hidden><p>কারণ বাছুন · অ্যাডমিন যাচাই করবেন</p>' +
             OVERRIDE_REASONS.map(r => '<button type="button" class="reason" data-reason="' + r + '">' + r + '</button>').join('') + '</div>' +
           '<button type="button" class="btn-override" hidden>ভালো ছবি তোলা যাচ্ছে না</button>' +
+          '<div class="zoom-ctl" style="display:flex;gap:8px;justify-content:center;align-items:center;margin-bottom:8px">' +
+            '<button type="button" class="btn-zoom" data-zoom="-0.5" aria-label="জুম আউট">−</button>' +
+            '<span class="zoom-val" style="color:#fff;font-size:13px;min-width:44px;text-align:center">1.0x</span>' +
+            '<button type="button" class="btn-zoom" data-zoom="0.5" aria-label="জুম ইন">+</button>' +
+          '</div>' +
           '<button type="button" class="shutter" disabled aria-label="ছবি তুলুন"><i></i></button>' +
           '<div class="mode"></div>' +
         '</div>';
@@ -306,6 +284,20 @@
       const ovBtn = el.querySelector('.btn-override'), ovPanel = el.querySelector('.override');
       const chips = {};
       el.querySelectorAll('.checks span').forEach(n => { chips[n.dataset.k] = n; });
+
+      let zoom = 1, minZoom = 1, maxZoom = 4, hwZoom = false;
+      const zoomVal = el.querySelector('.zoom-val');
+
+      async function setZoom(next) {
+        zoom = Math.max(minZoom, Math.min(maxZoom, Number(next.toFixed(2))));
+        if (zoomVal) zoomVal.textContent = zoom.toFixed(1) + 'x';
+        const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+        if (hwZoom && track) {
+          try {
+            await track.applyConstraints({ advanced: [{ zoom: zoom }] });
+          } catch (e) { /* fall back to digital crop */ }
+        }
+      }
 
       let source = null, stream = null, closed = false, timer = 0, watchId = null, tick = 0;
       let gps = null, gpsDenied = false, gpsStart = Date.now(), tilt = null, tiltSeen = false, okSince = 0;
@@ -322,7 +314,6 @@
       }
       setMode();
 
-      // Tilt sensor
       function onOrient(e) {
         if (e.beta == null || e.gamma == null) return;
         tiltSeen = true;
@@ -330,7 +321,6 @@
         tilt = Math.asin(Math.min(1, Math.abs(Math.cos(e.beta * r) * Math.cos(e.gamma * r)))) / r;
       }
 
-      /** Optional MediaPipe model, GPS and tilt. Called once the picture source is known. */
       function initGuides() {
         if (demo) {
           gps = { lat: 23.7808 + Math.random() * 0.0004, lon: 90.4067 + Math.random() * 0.0004, acc: 12, t: Date.now() };
@@ -381,7 +371,6 @@
         }
       }
 
-      // Picture source: the real back camera; in demo mode the drawn shop when no camera is allowed.
       async function startSource() {
         try {
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('এই ফোনে ক্যামেরা চালু করা যাচ্ছে না');
@@ -391,6 +380,18 @@
         } catch (err) {
           if (demoScene) { useScene(); initGuides(); return; }
           throw err;
+        }
+        const track = stream.getVideoTracks && stream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === 'function') {
+          const caps = track.getCapabilities();
+          if (caps && typeof caps.zoom === 'object') {
+            hwZoom = true;
+            minZoom = caps.zoom.min || 1;
+            maxZoom = Math.min(caps.zoom.max || 4, 4);
+            const curZoom = (typeof track.getSettings === 'function' && track.getSettings().zoom) || 1;
+            zoom = Math.max(minZoom, Math.min(maxZoom, curZoom));
+            if (zoomVal) zoomVal.textContent = zoom.toFixed(1) + 'x';
+          }
         }
         const v = document.createElement('video');
         v.setAttribute('playsinline', ''); v.muted = true; v.autoplay = true; v.srcObject = stream;
@@ -407,11 +408,9 @@
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
         c.clearRect(0, 0, cw, ch);
         const vw = srcW(), vh = srcH();
-        if (!vw || !vh || !isDisplay) return;            // Regular outlets: no display target
-        // object-fit: contain mapping from source pixels to screen (what you see is what is saved)
+        if (!vw || !vh || !isDisplay) return;
         const k = Math.min(cw / vw, ch / vh), ox = (cw - vw * k) / 2, oy = (ch - vh * k) / 2;
         const color = st.ready && st.allOk ? '#22C55E' : 'rgba(255,255,255,.85)';
-        // Target zone: the ideal display width, centred
         const tw = vw * (minW + maxW) / 2 * k, th = Math.min(ch * 0.62, tw * 0.72);
         const tx = cw / 2 - tw / 2, ty = ch / 2 - th / 2 - 10, L = Math.min(tw, th) * 0.16;
         c.strokeStyle = color; c.lineWidth = 4; c.lineCap = 'round';
@@ -478,7 +477,6 @@
           }
           chk.frame = frame === 'ok';
         } else if (tick % 3 === 0) {
-          // Regular outlet: never required. Only notes a Smile Corner that happens to be there.
           const seen = detectFrame(source, vw, vh, minBand);
           if (seen.found && seen.w >= 0.2) displaySeenTicks++;
         }
@@ -504,7 +502,6 @@
         lastAllOk = allOk;
         if (allOk) { if (!okSince) okSince = now; } else okSince = 0;
         const steady = allOk && now - okSince >= READY_MS;
-        // Block mode: only when every check passes (or a reason was chosen). Warn mode: once GPS is settled.
         const ready = blockMode ? (steady || (!!overrideReason && chk.gps)) : chk.gps && frame !== 'loading';
         say.textContent = steady ? 'ঠিক আছে, ছবি তুলুন'
           : overrideReason && blockMode ? 'কারণ: ' + overrideReason
@@ -536,9 +533,13 @@
         const c = document.createElement('canvas');
         c.width = w; c.height = h;
         const ctx = c.getContext('2d');
-        ctx.drawImage(source, 0, 0, w, h);
-        const fp = dHash(c), ph = pHash(c);                    // clean frame, before the watermark
-        const post = frameStats(c, w, h);                      // the saved photo itself, checked again
+        const cropW = (!hwZoom && zoom > 1) ? vw / zoom : vw;
+        const cropH = (!hwZoom && zoom > 1) ? vh / zoom : vh;
+        const cropX = (vw - cropW) / 2;
+        const cropY = (vh - cropH) / 2;
+        ctx.drawImage(source, cropX, cropY, cropW, cropH, 0, 0, w, h);
+        const fp = dHash(c), ph = pHash(c);
+        const post = frameStats(c, w, h);
         const failed = Object.keys(lastChk).filter(kk => !lastChk[kk]);
         if (post.brightness < minLight && failed.indexOf('light') < 0) failed.push('light');
         if (post.sharpness < minSharp && failed.indexOf('sharp') < 0) failed.push('sharp');
@@ -593,6 +594,9 @@
       }
 
       el.querySelector('[data-close]').addEventListener('click', () => finish(null));
+      el.querySelectorAll('[data-zoom]').forEach(btn => {
+        btn.addEventListener('click', () => setZoom(zoom + Number(btn.dataset.zoom)));
+      });
       shutter.addEventListener('click', capture);
       ovBtn.addEventListener('click', () => {
         ovPanel.hidden = false; ovBtn.hidden = true;
@@ -616,10 +620,6 @@
     });
   }
 
-  /**
-   * Demo only: turn a photo picked with the phone's own camera app or gallery into the same result
-   * the guided camera returns (resized, fingerprinted before the watermark, then watermarked).
-   */
   function fromFile(file, opts) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);

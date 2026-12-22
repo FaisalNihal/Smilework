@@ -142,7 +142,7 @@
             const r = db.transaction('uploads').objectStore('uploads').getAll();
             r.onsuccess = () => res(r.result || []);
             r.onerror = () => res([]);
-          } catch (e) { res(Array.from(mem.values())); }
+          } catch (e) { res([]); }
         });
       },
       async put(rec) {
@@ -378,7 +378,7 @@
       payload: {
         outletCode: outlet.code, outletName: outlet.name, outletStatus: outlet.status || '',
         image: cap.image, thumb: cap.thumb, fp: cap.fp, phash: cap.phash || '', lat: cap.lat, lon: cap.lon, acc: cap.acc,
-        capturedAt: cap.capturedAt, framing: cap.framing, guide: cap.guide, source: 'camera',
+        capturedAt: cap.capturedAt, framing: cap.framing, guide: cap.guide, source: cap.source || 'camera',
         outletType: cap.outletType || outletType(outlet), frame: cap.frame || '', displaySeen: !!cap.displaySeen,
         quality: cap.quality || null, overrideReason: cap.overrideReason || '', premium: cap.premium || null
       }
@@ -559,12 +559,10 @@
     const todayKey = dateKeyOf(now);
     let days = [], list, pickKey = '';
     if (byDate) {
-      // Date-wise PJP: show the outlets planned for the picked date (today by default).
       if (!isDateKey(state.dayDate)) state.dayDate = todayKey;
       pickKey = state.dayDate;
       list = uniqueOutlets(mine.filter(o => o.visitDay === pickKey));
     } else {
-      // Weekday PJP (old format): unchanged.
       days = Array.from(new Set(mine.map(o => o.visitDay).filter(Boolean)));
       days.sort((a, b) => WEEK_ORDER.indexOf((dayIndexes(a)[0] ?? 9)) - WEEK_ORDER.indexOf((dayIndexes(b)[0] ?? 9)));
       if (state.day === null || (days.length && days.indexOf(state.day) < 0)) {
@@ -572,7 +570,6 @@
       }
       list = uniqueOutlets(state.day ? mine.filter(o => o.visitDay === state.day) : mine);
     }
-    // The red card always counts today's own plan, even while another date is picked below.
     const heroList = byDate ? uniqueOutlets(mine.filter(o => o.visitDay === todayKey)) : list;
     const done = heroList.filter(o => doneToday(o.code)).length;
 
@@ -602,8 +599,7 @@
       if (!list.length) {
         const monthHasPlan = mine.some(o => isDateKey(o.visitDay) && o.visitDay.slice(0, 7) === pickKey.slice(0, 7));
         h += '<div class="empty"><p><b>' + esc(dateShort(pickKey)) + '</b><br>' +
-          (monthHasPlan ? 'এই তারিখে আপনার PJP-তে কোনো আউটলেট নেই।'
-                        : 'এই মাসের PJP এখনো আসেনি। অফিসে জানান।') +
+          (monthHasPlan ? 'এই তারিখে আপনার PJP-তে কোনো আউটলেট নেই।' : 'এই মাসের PJP এখনো আসেনি। অফিসে জানান।') +
           '</p><p class="muted small">অন্য আউটলেটের ছবি "ছবি" ট্যাব থেকে তুলতে পারবেন।</p></div>';
       } else {
         h += outletRows(list, true, o => visitTag(visitNo(o.code, pickKey)));
@@ -623,7 +619,6 @@
     return h;
   }
 
-  /** Premium SKUs seen this month at this outlet (from the AI check of its photos). */
   function premiumTag(code) {
     const p = state.boot && state.boot.premium && state.boot.premium[code];
     if (p === 'Yes') return '<span class="chip ok" style="padding:0 8px">★ প্রিমিয়াম</span>';
@@ -638,7 +633,6 @@
     return s + '<small>' + bn(Math.min(n, max)) + '/' + bn(max) + '</small></span>';
   }
 
-  /** opts.all: show every outlet (no 80 limit). opts.groupStat(route): text on the right of each route heading. */
   function outletRows(list, groupByRoute, extraTag, opts) {
     opts = opts || {};
     const limit = opts.all ? Infinity : 80;
@@ -704,7 +698,6 @@
     let list = uniqueOutlets(pjpList()).filter(o => (!f.region || o.region === f.region) && (!f.db || o.dbName === f.db) && (!f.route || o.route === f.route) &&
       (!q || o.name.toLowerCase().indexOf(q) >= 0 || o.code.toLowerCase().indexOf(q) >= 0));
     if (isMerch()) {
-      // Today's planned outlets first: by date (date-wise PJP, any of the outlet's rows) or by weekday (old PJP).
       const todayKey = dateKeyOf(now);
       const plannedToday = new Set(pjpList().filter(o => o.visitDay === todayKey).map(o => o.code));
       const todayFirst = o => (plannedToday.has(o.code) || dayIndexes(o.visitDay).indexOf(now.getDay()) >= 0) ? 0 : 1;
@@ -726,10 +719,9 @@
         ? '<div class="full">এই মাসের ' + bn(max) + 'টি ছবি সম্পূর্ণ ✓</div>'
         : '<div class="hint">' + (disp ? ICON.pin + '<span>পুরো স্মাইল কর্নার ফ্রেমে আনুন</span>' : ICON.shelf + '<span>কলগেটের শেলফের ছবি · স্টিকার লাগবে না</span>') + '</div>' +
           '<button type="button" class="btn primary big block" data-act="camera">' + ICON.camera + 'ক্যামেরা খুলুন</button>' +
-          (DEMO ? '<label class="btn line small block" for="demoFile">গ্যালারি থেকে (শুধু ডেমো)<input id="demoFile" type="file" accept="image/*" data-change="demoFile" hidden></label>' : ''));
+          '<label class="btn line small block" for="galleryFile">গ্যালারি থেকে ছবি আপলোড<input id="galleryFile" type="file" accept="image/*" data-change="demoFile" hidden></label>');
   }
 
-  /** Photo with premium SKU boxes drawn on top (only when a model, or the preview demo, found something). */
   function boxedImage(src, premium, alt) {
     const items = premium && premium.items ? premium.items.filter(i => Array.isArray(i.box)) : [];
     return '<div class="boxed"><img class="preview-img" src="' + esc(src) + '" alt="' + esc(alt) + '">' +
@@ -844,7 +836,7 @@
       (convStatus(o.code) === 'Rejected' ? '<div class="banner notice">আগেরটি বাতিল হয়েছিল · আবার জমা দিন</div>' : '') +
       '<div class="hint">' + ICON.pin + '<span>নতুন স্মাইল কর্নার পুরোটা ফ্রেমে আনুন</span></div>' +
       '<button type="button" class="btn primary big block" data-act="convCamera">' + ICON.camera + 'ডিসপ্লের ছবি তুলুন</button>' +
-      (DEMO ? '<label class="btn line small block" for="convFile">গ্যালারি থেকে (শুধু ডেমো)<input id="convFile" type="file" accept="image/*" data-change="convFile" hidden></label>' : '');
+      '<label class="btn line small block" for="convFile">গ্যালারি থেকে ডিসপ্লের ছবি<input id="convFile" type="file" accept="image/*" data-change="convFile" hidden></label>';
   }
 
   function convPreviewView() {
@@ -903,7 +895,6 @@
     return parts.join('. ');
   }
 
-  /* Photos are private in Drive, so preview images come from the server with the login (12 at a time) and are kept on the phone. */
   let thumbTimer = 0;
   const thumbWant = new Set();
   function thumbFor(p) {
@@ -991,14 +982,12 @@
       '<button type="button" class="btn ghost block" data-act="closeSheet">বন্ধ করুন</button>');
   }
 
-  /* ---------- monthly progress (merchandiser) ---------- */
-  /* ---------- progress (অগ্রগতি): every assigned outlet, filter by route ---------- */
+  /* ---------- progress (অগ্রগতি) ---------- */
   const routeOf = o => o.route || 'রুট নেই';
   const zoneOf = o => o.zone || 'জোন নেই';
   const territoryOf = o => o.territory || 'টেরিটরি নেই';
   const distinct = (list, fn) => Array.from(new Set(list.map(fn))).sort((a, b) => a.localeCompare(b));
   const routesIn = list => distinct(list, routeOf);
-  /** Outlets inside the chosen Zone and Territory (route is applied later). */
   function progScope(all) {
     return all.filter(o => (!state.progressZone || zoneOf(o) === state.progressZone) &&
       (!state.progressTerritory || territoryOf(o) === state.progressTerritory));
@@ -1022,11 +1011,9 @@
       '</div>' +
       '<div id="progBody">' + progressBody() + '</div>';
   }
-  /** Numbers + list for the chosen route (part of the route name is enough), or for all routes. */
   function progressBody() {
     const all = progScope(uniqueOutlets(pjpList())), max = maxPerMonth();
     const typed = String(state.progressRoute || '').trim(), q = typed.toLowerCase();
-    // A route picked from the list (exact name) shows only that route; part of a name shows every route containing it.
     const exact = all.some(o => routeOf(o) === typed);
     const list = !q ? all : all.filter(o => exact ? routeOf(o) === typed : routeOf(o).toLowerCase().indexOf(q) >= 0);
     const filtered = q || state.progressZone || state.progressTerritory;
@@ -1040,7 +1027,6 @@
     const n0 = list.length - n2 - n1;
     const taken = list.reduce((a, o) => a + cnt(o), 0), target = list.length * max;
     const pct = v => list.length ? (v / list.length * 100).toFixed(1) + '%' : '0';
-    // Each route's own score for its heading: outlets with all photos / outlets on the route.
     const perRoute = {};
     list.forEach(o => { const r = perRoute[routeOf(o)] = perRoute[routeOf(o)] || { done: 0, total: 0 }; r.total++; if (cnt(o) >= max) r.done++; });
     const f = state.progressFilter;
@@ -1193,7 +1179,6 @@
       state.tab = el.dataset.tab;
       if (state.tab === 'photos') { state.photos = null; state.photosMonth = monthKey(new Date()); }
       if (state.tab === 'admin' || state.tab === 'progress') { if (!isMerch()) state.admin = null; }
-      // Refresh outlet data (month counts, premium, conversions) if it is more than 2 minutes old.
       if (['today', 'progress', 'convert', 'capture'].indexOf(state.tab) >= 0 && Date.now() - (state.bootAt || 0) > 120000) quietRefresh();
       render(); window.scrollTo(0, 0);
     },
@@ -1303,7 +1288,6 @@
     async convCamera() {
       const o = outletByCode(state.conv.pick);
       if (!o) return;
-      // The CM photographs the NEW display, so the Display rules apply.
       if (DEMO) demo.scene.setType('Display');
       const cap = await window.GuidedCamera.open({
         outlet: { code: o.code, name: o.name }, outletType: 'Display', merchName: state.user.name, settings: (state.boot && state.boot.settings) || {},
@@ -1344,7 +1328,6 @@
   const changes = {
     progZone(el) {
       state.progressZone = el.value;
-      // keep the territory only if it is inside the new zone
       if (state.progressTerritory && !uniqueOutlets(pjpList()).some(o => zoneOf(o) === state.progressZone && territoryOf(o) === state.progressTerritory)) state.progressTerritory = '';
       if (!el.value) state.progressTerritory = '';
       render();
@@ -1356,7 +1339,9 @@
       if (!file) return;
       const o = outletByCode(state.conv.pick);
       try {
-        state.conv.capture = await window.GuidedCamera.fromFile(file, { outlet: { code: o.code, name: o.name }, outletType: 'Display', merchName: state.user.name });
+        const cap = await window.GuidedCamera.fromFile(file, { outlet: { code: o.code, name: o.name }, outletType: 'Display', merchName: state.user.name });
+        cap.source = 'gallery';
+        state.conv.capture = cap;
         render(); window.scrollTo(0, 0);
       } catch (e) { toast(e.message); }
     },
@@ -1365,8 +1350,13 @@
       if (!file) return;
       const o = outletByCode(state.pick);
       try {
-        state.capture = await window.GuidedCamera.fromFile(file, { outlet: { code: o.code, name: o.name }, outletType: outletType(o), merchName: state.user.name });
-        state.capture.premium = { presence: 'Not checked', items: [] };
+        const type = outletType(o);
+        const cap = await window.GuidedCamera.fromFile(file, { outlet: { code: o.code, name: o.name }, outletType: type, merchName: state.user.name });
+        cap.source = 'gallery';
+        cap.premium = window.PremiumModel
+          ? await window.PremiumModel.analyze(cap, { demo: DEMO, outletType: type })
+          : { presence: 'Not checked', items: [] };
+        state.capture = cap;
         render(); window.scrollTo(0, 0);
       } catch (e) { toast(e.message); }
     },
@@ -1436,7 +1426,6 @@
 
   /* ======================= events ======================= */
   document.addEventListener('click', e => {
-    // Tap anywhere on the Bangla date box opens the phone's calendar (computers need showPicker).
     if (e.target.id === 'dayDate' && typeof e.target.showPicker === 'function') { try { e.target.showPicker(); } catch (err) { /* opens natively */ } }
     const t = e.target.closest('[data-act]');
     if (!t || t.disabled) return;
@@ -1454,7 +1443,6 @@
       if (box) box.innerHTML = pickList();
     }
     if (e.target.id === 'progRoute') {
-      // Typing a route: refresh only the list below, so the keyboard stays open.
       state.progressRoute = e.target.value;
       clearTimeout(state.progTimer);
       state.progTimer = setTimeout(() => { const box = document.getElementById('progBody'); if (box) box.innerHTML = progressBody(); }, 150);

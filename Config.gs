@@ -4,7 +4,7 @@
  * Secrets (Gemini key, token secret) live in Script Properties, never in code.
  */
 
-const APP_VERSION = '2.1.4';
+const APP_VERSION = '2.1.5';
 const TZ = 'Asia/Dhaka';
 
 const TAB = {
